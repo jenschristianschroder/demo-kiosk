@@ -54,10 +54,13 @@ jobs:
         include:
           - service: apps/launcher
             image: demo-kiosk/launcher
+            spa: true
           - service: apps/admin
             image: demo-kiosk/admin
+            spa: true
           - service: services/registry-api
             image: demo-kiosk/registry-api
+            spa: false
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -70,6 +73,26 @@ jobs:
         with:
           context: ${{ matrix.service }}
           push: false
+          load: true
           tags: ${{ matrix.image }}:${{ github.sha }}
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+      - name: Smoke test SPA runtime
+        if: matrix.spa
+        run: |
+          set -euo pipefail
+          container=$(docker run -d --rm -p 127.0.0.1::80 \
+            -e API_BACKEND_URL=http://127.0.0.1:1 \
+            "${{ matrix.image }}:${{ github.sha }}")
+          trap 'docker logs "$container"; docker stop "$container" >/dev/null' EXIT
+          port=$(docker port "$container" 80/tcp | sed 's/.*://')
+          base="http://127.0.0.1:$port"
+          index=$(curl --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 1 "$base/")
+          fallback=$(curl --fail --silent --show-error "$base/some/client/route")
+          test "$index" = "$fallback"
+          curl --fail --silent --show-error --head "$base/" | grep -qi '^X-Content-Type-Options: nosniff'
+          docker exec "$container" nginx -t
+          if [ "${{ matrix.service }}" = "apps/admin" ]; then
+            test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$base/.auth/login")" = 404
+          fi
