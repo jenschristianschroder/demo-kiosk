@@ -195,6 +195,13 @@ export RESOURCE_PREFIX="hub-demo-kiosk"
 ./bootstrap.sh
 ```
 
+The publish workflow builds and pushes images tagged with the commit SHA, and
+the CD workflow deploys those images as new revisions after CI succeeds. For
+apps using multiple-revision mode, verify the new revision is healthy, shift
+traffic as appropriate, and deactivate superseded vulnerable revisions.
+Repeat this check for each app; deploying a new revision alone does not remove
+older active revisions.
+
 ### What bootstrap.sh provisions
 
 | Resource | Purpose |
